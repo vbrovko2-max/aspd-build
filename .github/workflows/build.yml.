@@ -1,0 +1,51 @@
+name: Build ArduPlane (MS4525 fix)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "ArduPilot tag"
+        default: "Plane-4.7.3"
+      board:
+        description: "Board"
+        default: "CubeOrangePlus"
+      fix:
+        description: "single or delay"
+        default: "single"
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tools
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ArduPilot/ardupilot
+          ref: ${{ inputs.version }}
+          path: ardupilot
+          submodules: recursive
+
+      - name: Toolchain
+        run: |
+          pip3 install --user empy==3.3.4 pexpect future lxml pymavlink dronecan intelhex
+          wget -q https://firmware.ardupilot.org/Tools/STM32-tools/gcc-arm-none-eabi-10-2020-q4-major-x86_64-linux.tar.bz2
+          tar xjf gcc-arm-none-eabi-10-2020-q4-major-x86_64-linux.tar.bz2 -C $HOME
+          echo "$HOME/gcc-arm-none-eabi-10-2020-q4-major/bin" >> $GITHUB_PATH
+
+      - name: Patch
+        working-directory: ardupilot
+        run: python3 ../tools/apply_ms4525_fix.py ${{ inputs.fix }}
+
+      - name: Build
+        working-directory: ardupilot
+        run: |
+          ./waf configure --board ${{ inputs.board }}
+          ./waf plane
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arduplane-${{ inputs.board }}-${{ inputs.version }}-${{ inputs.fix }}
+          path: ardupilot/build/${{ inputs.board }}/bin/arduplane.apj
